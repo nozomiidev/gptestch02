@@ -1,0 +1,46 @@
+name: Temporary validate rig milestone gate
+
+on:
+  push:
+    branches:
+      - tmp-three-r128-fetch-20260809
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check out pinned sources
+        run: |
+          set -euxo pipefail
+          git clone --filter=blob:none https://github.com/img2threejs/img2threejs.git img2threejs
+          git -C img2threejs checkout d6673386f89673a58736f8d398dd16ece67874f5
+          git clone --filter=blob:none https://github.com/img2threejs/img2threejs-showcase.git showcase
+          git -C showcase checkout e4b4da0210583e15b8992d5bcb607cbb15ffbe48
+          mkdir -p showcase/scripts
+          cp tmp-ci/rig-milestone0.mjs showcase/scripts/rig-milestone0.mjs
+      - name: Install showcase dependencies
+        working-directory: showcase
+        run: npm ci
+      - name: Run the previously skipped real rig tests
+        env:
+          IMG2THREEJS_SHOWCASE_ROOT: ${{ github.workspace }}/showcase
+          IMG2THREEJS_REQUIRE_SHOWCASE: '1'
+        working-directory: img2threejs/forge/tests
+        run: python3 -m unittest -v test_rig_milestone0
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rig-milestone0-gate-evidence
+          path: |
+            img2threejs/forge/tests
+          if-no-files-found: ignore
+          retention-days: 1
